@@ -1,6 +1,5 @@
 
 const User = require("../models/User");
-const Student = require("../models/Student");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
@@ -32,26 +31,30 @@ exports.register = async (req, res) => {
       designation
     } = req.body;
 
+    // Required fields validation
     if (!name || !email || !mobile || !password || !role) {
       return res.status(400).json({
         message: "Please fill all required fields"
       });
     }
 
+    // Validate role
     if (!["student", "staff"].includes(role)) {
       return res.status(400).json({
         message: "Invalid registration role"
       });
     }
 
+    // Password validation
     if (password.length < 8) {
       return res.status(400).json({
         message: "Password must contain at least 8 characters"
       });
     }
 
+    // Check existing email
     const existingUser = await User.findOne({
-      email: email.toLowerCase()
+      email: email.trim().toLowerCase()
     });
 
     if (existingUser) {
@@ -60,7 +63,8 @@ exports.register = async (req, res) => {
       });
     }
 
-    // Verify student against school records
+    // Student validation
+    // No need to match existing school records
     if (role === "student") {
       if (!studentId || !className || !section) {
         return res.status(400).json({
@@ -68,58 +72,78 @@ exports.register = async (req, res) => {
         });
       }
 
-      const student = await Student.findOne({
-        studentId,
-        name: name.trim(),
-        className,
-        section
+      // Check duplicate Student ID
+      const existingStudent = await User.findOne({
+        studentId: studentId.trim(),
+        role: "student"
       });
 
-      if (!student) {
-        return res.status(404).json({
-          message: "Student details do not match school records"
+      if (existingStudent) {
+        return res.status(409).json({
+          message: "Student ID already registered"
         });
       }
     }
 
-    if (role === "staff" && (!staffId || !designation)) {
-      return res.status(400).json({
-        message: "Staff ID and designation are required"
+    // Staff validation
+    if (role === "staff") {
+      if (!staffId || !designation) {
+        return res.status(400).json({
+          message: "Staff ID and designation are required"
+        });
+      }
+
+      const existingStaff = await User.findOne({
+        staffId: staffId.trim(),
+        role: "staff"
       });
+
+      if (existingStaff) {
+        return res.status(409).json({
+          message: "Staff ID already registered"
+        });
+      }
     }
 
+    // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
+    // Create user account
     const user = await User.create({
-      name,
-      email: email.toLowerCase(),
-      mobile,
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      mobile: mobile.trim(),
       password: hashedPassword,
       role,
-      studentId: role === "student" ? studentId : null,
-      staffId: role === "staff" ? staffId : null,
+
+      studentId: role === "student" ? studentId.trim() : null,
+      staffId: role === "staff" ? staffId.trim() : null,
+
       className: role === "student" ? className : null,
       section: role === "student" ? section : null,
+
       designation: role === "staff" ? designation : null,
-      isApproved: role === "student"
+
+      // Student and Staff both require admin approval
+      isApproved: false
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
-      message: role === "staff"
-        ? "Registration submitted. Waiting for admin approval."
-        : "Student account created successfully"
+      message: "Registration successful! Your account is waiting for admin approval."
     });
 
   } catch (error) {
-    res.status(500).json({
-      message: error.message
+    console.error("Registration Error:", error);
+
+    return res.status(500).json({
+      message: "Server error during registration"
     });
   }
 };
 
-// Login Student or Staff
 
+// Login Student or Staff
 exports.login = async (req, res) => {
   try {
     const { identifier, password, role } = req.body;
@@ -179,6 +203,7 @@ exports.login = async (req, res) => {
       });
     }
 
+    // Admin approval check
     if (role !== "admin" && !user.isApproved) {
       return res.status(403).json({
         message: "Your account is waiting for admin approval"
@@ -200,7 +225,7 @@ exports.login = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Login Error:", error.message);
+    console.error("Login Error:", error);
 
     return res.status(500).json({
       message: "Server error during login"
