@@ -16,6 +16,7 @@ const app = express();
 
 // Middleware
 const allowedOrigins = [
+  "http://localhost:5174",
   "http://localhost:5173",
   "https://students-attendance-system-beta.vercel.app",
   "https://students-attendance-system-5k7a1a4vi-payalsaini316s-projects.vercel.app"
