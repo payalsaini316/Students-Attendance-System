@@ -1,7 +1,21 @@
 
 const Timetable = require("../models/Timetable");
 
-// GET: Fetch timetable by class, section and day
+// Normalize class and section values
+const normalizeClass = (value) => {
+  return String(value || "")
+    .replace(/^class\s*/i, "")
+    .trim();
+};
+
+const normalizeSection = (value) => {
+  return String(value || "")
+    .replace(/^section\s*/i, "")
+    .trim()
+    .toUpperCase();
+};
+
+// GET: Fetch timetable
 const getTimetable = async (req, res) => {
   try {
     let { className, section, day } = req.query;
@@ -12,16 +26,19 @@ const getTimetable = async (req, res) => {
       section = req.user.section;
     }
 
+    className = normalizeClass(className);
+    section = normalizeSection(section);
+
     if (!className || !section) {
       return res.status(400).json({
         success: false,
-        message: "Class and section are required"
+        message: "Student class or section is missing from account."
       });
     }
 
     const filter = {
-      className: String(className),
-      section: String(section).toUpperCase()
+      className,
+      section
     };
 
     if (day) {
@@ -32,41 +49,39 @@ const getTimetable = async (req, res) => {
       day: 1
     });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       records
     });
+
   } catch (error) {
-    res.status(500).json({
+    console.error("Get Timetable Error:", error);
+
+    return res.status(500).json({
       success: false,
       message: error.message
     });
   }
 };
 
-// POST: Add or replace a class-section-day timetable
+// POST: Add or replace timetable
 const saveTimetable = async (req, res) => {
   try {
-    const { className, section, day, periods } = req.body;
+    const { day, periods } = req.body;
+
+    const className = normalizeClass(req.body.className);
+    const section = normalizeSection(req.body.section);
 
     if (!className || !section || !day || !Array.isArray(periods)) {
       return res.status(400).json({
         success: false,
-        message: "Class, section, day and periods are required"
+        message: "Class, section, day and periods are required."
       });
     }
 
     const record = await Timetable.findOneAndUpdate(
-      {
-        className: String(className),
-        section: String(section).toUpperCase(),
-        day
-      },
-      {
-        $set: {
-          periods
-        }
-      },
+      { className, section, day },
+      { $set: { periods } },
       {
         new: true,
         upsert: true,
@@ -75,20 +90,23 @@ const saveTimetable = async (req, res) => {
       }
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: "Timetable saved successfully",
+      message: "Timetable saved successfully!",
       record
     });
+
   } catch (error) {
-    res.status(500).json({
+    console.error("Save Timetable Error:", error);
+
+    return res.status(400).json({
       success: false,
       message: error.message
     });
   }
 };
 
-// PUT: Edit an existing timetable
+// PUT: Update timetable
 const updateTimetable = async (req, res) => {
   try {
     const { periods } = req.body;
@@ -96,7 +114,7 @@ const updateTimetable = async (req, res) => {
     if (!Array.isArray(periods)) {
       return res.status(400).json({
         success: false,
-        message: "Periods must be an array"
+        message: "Periods must be an array."
       });
     }
 
@@ -112,24 +130,27 @@ const updateTimetable = async (req, res) => {
     if (!record) {
       return res.status(404).json({
         success: false,
-        message: "Timetable not found"
+        message: "Timetable not found."
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: "Timetable updated successfully",
+      message: "Timetable updated successfully!",
       record
     });
+
   } catch (error) {
-    res.status(500).json({
+    console.error("Update Timetable Error:", error);
+
+    return res.status(400).json({
       success: false,
       message: error.message
     });
   }
 };
 
-// DELETE: Delete a timetable
+// DELETE: Delete timetable
 const deleteTimetable = async (req, res) => {
   try {
     const record = await Timetable.findByIdAndDelete(req.params.id);
@@ -137,16 +158,19 @@ const deleteTimetable = async (req, res) => {
     if (!record) {
       return res.status(404).json({
         success: false,
-        message: "Timetable not found"
+        message: "Timetable not found."
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: "Timetable deleted successfully"
+      message: "Timetable deleted successfully!"
     });
+
   } catch (error) {
-    res.status(500).json({
+    console.error("Delete Timetable Error:", error);
+
+    return res.status(400).json({
       success: false,
       message: error.message
     });

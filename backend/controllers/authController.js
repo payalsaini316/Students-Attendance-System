@@ -34,6 +34,7 @@ exports.register = async (req, res) => {
     // Required fields validation
     if (!name || !email || !mobile || !password || !role) {
       return res.status(400).json({
+        success: false,
         message: "Please fill all required fields"
       });
     }
@@ -41,6 +42,7 @@ exports.register = async (req, res) => {
     // Validate role
     if (!["student", "staff"].includes(role)) {
       return res.status(400).json({
+        success: false,
         message: "Invalid registration role"
       });
     }
@@ -48,31 +50,34 @@ exports.register = async (req, res) => {
     // Password validation
     if (password.length < 8) {
       return res.status(400).json({
+        success: false,
         message: "Password must contain at least 8 characters"
       });
     }
 
+    const cleanEmail = email.trim().toLowerCase();
+
     // Check existing email
     const existingUser = await User.findOne({
-      email: email.trim().toLowerCase()
+      email: cleanEmail
     });
 
     if (existingUser) {
       return res.status(409).json({
+        success: false,
         message: "Email already registered"
       });
     }
 
     // Student validation
-    // No need to match existing school records
     if (role === "student") {
       if (!studentId || !className || !section) {
         return res.status(400).json({
+          success: false,
           message: "Student ID, class and section are required"
         });
       }
 
-      // Check duplicate Student ID
       const existingStudent = await User.findOne({
         studentId: studentId.trim(),
         role: "student"
@@ -80,6 +85,7 @@ exports.register = async (req, res) => {
 
       if (existingStudent) {
         return res.status(409).json({
+          success: false,
           message: "Student ID already registered"
         });
       }
@@ -89,6 +95,7 @@ exports.register = async (req, res) => {
     if (role === "staff") {
       if (!staffId || !designation) {
         return res.status(400).json({
+          success: false,
           message: "Staff ID and designation are required"
         });
       }
@@ -100,6 +107,7 @@ exports.register = async (req, res) => {
 
       if (existingStaff) {
         return res.status(409).json({
+          success: false,
           message: "Staff ID already registered"
         });
       }
@@ -108,48 +116,61 @@ exports.register = async (req, res) => {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Create user account
+    // Create user
     const user = await User.create({
       name: name.trim(),
-      email: email.trim().toLowerCase(),
+      email: cleanEmail,
       mobile: mobile.trim(),
       password: hashedPassword,
       role,
 
-      studentId: role === "student" ? studentId.trim() : null,
-      staffId: role === "staff" ? staffId.trim() : null,
+      studentId:
+        role === "student" ? studentId.trim() : null,
 
-      className: role === "student" ? className : null,
-      section: role === "student" ? section : null,
+      staffId:
+        role === "staff" ? staffId.trim() : null,
 
-      designation: role === "staff" ? designation : null,
+      className:
+        role === "student" ? className.trim() : null,
 
-      // Student and Staff both require admin approval
-      isApproved: false
+      section:
+        role === "student" ? section.trim().toUpperCase() : null,
+
+      designation:
+        role === "staff" ? designation.trim() : null,
+
+      // Students can log in directly.
+      // Staff accounts need admin approval.
+      isApproved: role === "student"
     });
 
     return res.status(201).json({
       success: true,
-      message: "Registration successful! Your account is waiting for admin approval."
+      message:
+        role === "student"
+          ? "Student registration successful! You can now log in."
+          : "Staff registration successful! Waiting for admin approval."
     });
 
   } catch (error) {
     console.error("Registration Error:", error);
 
     return res.status(500).json({
+      success: false,
       message: "Server error during registration"
     });
   }
 };
 
 
-// Login Student or Staff
+// Login Student, Staff or Admin
 exports.login = async (req, res) => {
   try {
     const { identifier, password, role } = req.body;
 
     if (!identifier || !password || !role) {
       return res.status(400).json({
+        success: false,
         message: "Please enter login details"
       });
     }
@@ -158,6 +179,7 @@ exports.login = async (req, res) => {
 
     if (!["student", "staff", "admin"].includes(role)) {
       return res.status(400).json({
+        success: false,
         message: "Invalid role"
       });
     }
@@ -188,10 +210,12 @@ exports.login = async (req, res) => {
 
     if (!user) {
       return res.status(401).json({
+        success: false,
         message: "Account not found. Please check your login ID."
       });
     }
 
+    // Check password
     const passwordMatch = await bcrypt.compare(
       password,
       user.password
@@ -199,28 +223,40 @@ exports.login = async (req, res) => {
 
     if (!passwordMatch) {
       return res.status(401).json({
+        success: false,
         message: "Incorrect password. Please try again."
       });
     }
 
-    // Admin approval check
-    if (role !== "admin" && !user.isApproved) {
+    // Staff approval check
+    if (role === "staff" && !user.isApproved) {
       return res.status(403).json({
+        success: false,
         message: "Your account is waiting for admin approval"
       });
     }
 
     const token = generateToken(user);
 
+    // Return complete user details
     return res.status(200).json({
       success: true,
       message: "Login successful",
       token,
+
       user: {
         id: user._id,
         name: user.name,
         email: user.email,
-        role: user.role
+        mobile: user.mobile,
+        role: user.role,
+
+        studentId: user.studentId || "",
+        className: user.className || "",
+        section: user.section || "",
+
+        staffId: user.staffId || "",
+        designation: user.designation || ""
       }
     });
 
@@ -228,6 +264,7 @@ exports.login = async (req, res) => {
     console.error("Login Error:", error);
 
     return res.status(500).json({
+      success: false,
       message: "Server error during login"
     });
   }
