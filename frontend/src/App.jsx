@@ -8,6 +8,7 @@ import {
   Navigate
 } from "react-router-dom";
 
+import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -74,7 +75,8 @@ function App() {
     <BrowserRouter>
       <Routes>
 
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        {/* Home / Landing Page */}
+        <Route path="/" element={<Home />} />
 
         {/* Public Routes */}
         <Route path="/login" element={<Login />} />
@@ -136,6 +138,7 @@ function App() {
               </ProtectedRoute>
             }
           />
+
           <Route
             path="/staff-profile"
             element={
@@ -172,6 +175,7 @@ function App() {
               </ProtectedRoute>
             }
           />
+
           <Route
             path="/student-notices"
             element={
@@ -230,7 +234,7 @@ function App() {
         </Route>
 
         {/* Unknown URL */}
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
 
       </Routes>
     </BrowserRouter>
